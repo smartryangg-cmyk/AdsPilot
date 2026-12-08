@@ -1,4 +1,5 @@
 // Tela de gerenciamento: carga de dados + grade + painel de utilitários + execução.
+import { notifyRunFinished } from './notify.js'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useApp } from '../App.jsx'
 import DataGrid from './DataGrid.jsx'
@@ -110,6 +111,7 @@ export default function ManagerScreen({ resource, tabs }) {
       setRows((list) => { saveCache(list, loadedAt || Date.now()); return [...list] })
       const failed = FAILED.reduce((n, s) => n + (counts[s] || 0), 0)
       toast(summaryText(title, counts), failed ? 'bad' : 'ok')
+      notifyRunFinished({ title: resource.title, summary: summaryText(title, counts) })
       setLastFailed(failed)
     })
   }

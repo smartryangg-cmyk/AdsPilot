@@ -57,7 +57,7 @@ export default function Overview() {
                       <li key={c.id}>
                         <span className="dot warn" />
                         <div><strong>{c.name}</strong><small>Ligada, mas não está veiculando ({c.effective_status}) · {c._acc.name}</small></div>
-                        <button className="btn ghost sm" onClick={() => go('campaigns')}>Ver</button>
+                        <button className="btn ghost sm" onClick={() => go('camp')}>Ver</button>
                       </li>
                     ))}
                   </ul>

@@ -1,81 +1,129 @@
-import React, { useMemo, useState } from 'react'
+import React, { useMemo, useRef, useState } from 'react'
 import { useApp } from '../App.jsx'
 import { PageHead, copy, downloadCSV } from '../components/ui.jsx'
+import { TYPES, parseText, toCsvRows } from '../tools/ids.js'
+import './pages.css'
 
-// Extrai IDs numéricos e tipos a partir de links do Facebook / Meta.
-// Não faz consulta externa: só lê o que já está no link.
-export function parseFbLink(raw) {
-  const s = raw.trim()
-  if (!s) return null
-  let u
-  try { u = new URL(s.startsWith('http') ? s : `https://${s}`) } catch { return { input: s, type: '?', id: /^\d+$/.test(s) ? s : '', note: 'não é um link' } }
-  const p = u.pathname.replace(/\/+$/, '')
-  const q = u.searchParams
-  const seg = p.split('/').filter(Boolean)
-  const host = u.hostname
-
-  const r = (type, id, note = '') => ({ input: s, type, id, note })
-  if (q.get('act')) return r('Conta de anúncio', q.get('act'))
-  if (q.get('business_id')) return r('Business Manager', q.get('business_id'))
-  if (/business\.facebook\.com/.test(host) && seg[0] === 'invitation') return r('Convite de BM', '', 'link de convite (o ID não aparece no link)')
-  if (q.get('ad_id') || q.get('selected_ad_ids')) return r('Anúncio', q.get('ad_id') || q.get('selected_ad_ids'))
-  if (q.get('selected_campaign_ids')) return r('Campanha', q.get('selected_campaign_ids'))
-  if (q.get('selected_adset_ids')) return r('Conjunto', q.get('selected_adset_ids'))
-  if (p.startsWith('/profile.php') && q.get('id')) return r('Perfil / Página', q.get('id'))
-  if (q.get('story_fbid') && q.get('id')) return r('Post', `${q.get('id')}_${q.get('story_fbid')}`, `autor ${q.get('id')}`)
-  if (q.get('fbid')) return r('Foto', q.get('fbid'))
-  if (q.get('v')) return r('Vídeo', q.get('v'))
-  if (q.get('id') && /ads\/library/.test(p)) return r('Biblioteca de anúncios', q.get('id'))
-  if (q.get('view_all_page_id')) return r('Página (biblioteca de anúncios)', q.get('view_all_page_id'))
-  if (seg[0] === 'groups') {
-    if (seg[2] === 'posts' || seg[2] === 'permalink') return r('Post de grupo', seg[3] || '', /^\d+$/.test(seg[1]) ? `grupo ${seg[1]}` : `grupo “${seg[1]}”`)
-    return /^\d+$/.test(seg[1] || '') ? r('Grupo', seg[1]) : r('Grupo', '', `apelido “${seg[1]}” (ID não está no link)`)
-  }
-  if (seg[0] === 'pages' && seg.length >= 3) return r('Página', seg[seg.length - 1])
-  if (seg.includes('videos')) return r('Vídeo', seg[seg.indexOf('videos') + 1] || '')
-  if (seg.includes('posts')) return r('Post', seg[seg.indexOf('posts') + 1] || '', `página “${seg[0]}”`)
-  if (seg[0] === 'reel') return r('Reel', seg[1] || '')
-  if (seg[0] === 'events') return r('Evento', seg[1] || '')
-  if (seg.length === 1) {
-    if (/-(\d{6,})$/.test(seg[0])) return r('Página', seg[0].match(/-(\d{6,})$/)[1])
-    if (/^\d+$/.test(seg[0])) return r('Perfil / Página', seg[0])
-    return r('Perfil / Página', '', `nome de usuário “${seg[0]}” (ID não está no link)`)
-  }
-  const anyId = s.match(/\d{8,}/)
-  return r('Desconhecido', anyId ? anyId[0] : '', anyId ? 'primeiro número longo encontrado' : '')
-}
+const EXAMPLE = [
+  'https://adsmanager.facebook.com/adsmanager/manage/campaigns?act=987654321&selected_campaign_ids=120200000000001',
+  'https://business.facebook.com/latest/settings/ad-accounts/1234567890?business_id=555666777',
+  'https://www.facebook.com/profile.php?id=100012345678901',
+  'https://www.facebook.com/groups/123456789012345/posts/987654321098765',
+  'https://www.facebook.com/lojaaurora',
+].join('\n')
 
 export default function UidLookup() {
-  const { toast } = useApp()
+  const { api, toast } = useApp()
   const [text, setText] = useState('')
-  const rows = useMemo(() => text.split(/\r?\n/).map(parseFbLink).filter(Boolean), [text])
-  const ids = rows.map((r) => r.id).filter(Boolean)
+  const [dedupe, setDedupe] = useState(true)
+  const [typeFilter, setTypeFilter] = useState('')
+  const [resolved, setResolved] = useState({}) // username(minúsculo) -> { id, name } | { error }
+  const [busy, setBusy] = useState(false)
+  const stopRef = useRef(false)
+
+  const parsed = useMemo(() => parseText(text, { dedupe }), [text, dedupe])
+  const rows = useMemo(() => parsed.rows.map((r) => {
+    const res = r.username && resolved[r.username.toLowerCase()]
+    if (res?.id) return { ...r, type: 'page', label: TYPES.page, id: res.id, note: `“${r.username}” → ${res.name || 'Página'} (resolvido pela API)`, needsApi: false, resolvable: false }
+    if (res?.error) return { ...r, note: `“${r.username}”: ${res.error}`, failed: true }
+    return r
+  }), [parsed, resolved])
+
+  const typesPresent = [...new Set(rows.map((r) => r.label))]
+  const shown = rows.filter((r) => !typeFilter || r.label === typeFilter)
+  const ids = [...new Set(shown.map((r) => r.id).filter(Boolean))]
+  const pending = rows.filter((r) => r.resolvable && r.username && !resolved[r.username.toLowerCase()]?.id)
+  const counts = { ok: rows.filter((r) => r.id).length, api: rows.filter((r) => r.needsApi && !r.id).length, none: rows.filter((r) => !r.id && !r.needsApi).length }
+
+  async function resolveAll() {
+    if (!pending.length) return
+    setBusy(true); stopRef.current = false
+    let ok = 0, fail = 0
+    // 1º: as Páginas do próprio token (não gasta chamada por linha)
+    let mine = []
+    try { mine = await api.list('me/accounts', { fields: 'id,name,username' }) } catch { /* segue linha a linha */ }
+    const byUser = new Map(mine.filter((p) => p.username).map((p) => [p.username.toLowerCase(), p]))
+    const names = [...new Set(pending.map((r) => r.username))]
+    for (const u of names) {
+      if (stopRef.current) break
+      const key = u.toLowerCase()
+      const own = byUser.get(key)
+      let res
+      if (own) res = { id: own.id, name: own.name }
+      else {
+        try {
+          const j = await api.get(u, { fields: 'id,name' })
+          res = j?.id ? { id: String(j.id), name: j.name } : { error: 'a API não devolveu ID' }
+        } catch (e) {
+          res = { error: `não resolvido (${e.message}). Só Páginas públicas ou suas são resolvidas; perfis de pessoas não.` }
+        }
+      }
+      res.id ? ok++ : fail++
+      setResolved((m) => ({ ...m, [key]: res }))
+    }
+    setBusy(false)
+    toast(`${ok} resolvido(s)${fail ? `, ${fail} com erro` : ''}`, fail && !ok ? 'bad' : 'ok')
+  }
 
   return (
     <>
-      <PageHead title="Extrair IDs" sub="Cole links de páginas, grupos, posts, contas de anúncio ou BMs e pegue os IDs">
-        <button className="btn ghost" disabled={!ids.length} onClick={() => downloadCSV('ids.csv', rows.map((r) => ({ link: r.input, tipo: r.type, id: r.id, obs: r.note })))}>Exportar CSV</button>
+      <PageHead title="Extrair IDs" sub="Cole links ou textos do Facebook e do Gerenciador de Anúncios: os IDs são lidos do próprio link, sem consultar nada">
+        <button className="btn ghost" disabled={!shown.length} onClick={() => downloadCSV('ids.csv', toCsvRows(shown))}>Exportar CSV</button>
         <button className="btn" disabled={!ids.length} onClick={() => copy(ids.join('\n'), toast)}>Copiar {ids.length} ID(s)</button>
       </PageHead>
       <div className="grid2">
         <section className="card">
-          <textarea className="input mono" rows={14} value={text} onChange={(e) => setText(e.target.value)} placeholder={'https://www.facebook.com/profile.php?id=100012345678901\nhttps://www.facebook.com/groups/123456789012345\nhttps://adsmanager.facebook.com/adsmanager/manage/campaigns?act=987654321'} />
-          <p className="muted small">Quando o link usa um apelido (ex.: facebook.com/minhaloja), o ID não está nele. Abra a página e copie o ID em “Sobre” → “Transparência da página”.</p>
+          <div className="card-head">
+            <h3>Links e textos</h3>
+            <div className="row gap">
+              {!text && <button className="btn ghost sm" onClick={() => setText(EXAMPLE)}>Ver exemplo</button>}
+              {text && <button className="btn ghost sm" onClick={() => { setText(''); setResolved({}) }}>Limpar</button>}
+            </div>
+          </div>
+          <textarea className="input mono u-nowrap-area" wrap="off" rows={13} value={text} onChange={(e) => setText(e.target.value)} aria-label="Links"
+            placeholder={'Um por linha. Ex.:\nhttps://www.facebook.com/profile.php?id=100012345678901\nhttps://adsmanager.facebook.com/adsmanager/manage/campaigns?act=987654321\nact_123456789'} />
+          <label className="u-check"><input type="checkbox" checked={dedupe} onChange={(e) => setDedupe(e.target.checked)} /> Ignorar IDs repetidos{parsed.dupes ? ` (${parsed.dupes} ignorado(s))` : ''}</label>
+          <div className="u-params">
+            <strong className="small">O que é reconhecido</strong>
+            <p className="u-hint">Contas (act_ e links do Gerenciador), business_id, campanhas/conjuntos/anúncios (selected_campaign_ids etc.), pixel/conjunto de dados, Páginas (/pages/, endereço antigo com número, view_all_page_id), perfil ou Página com profile.php?id=, posts (/posts/, story_fbid), fotos (fbid=), vídeos (/videos/, watch?v=), reels, grupos e eventos com número no link.</p>
+            <p className="u-hint">Links com <b>pfbid</b>, nomes de usuário e links curtos não trazem o ID numérico: ficam marcados. Nomes de usuário de <b>Páginas</b> podem ser resolvidos pela API com o seu token.</p>
+            <p className="u-hint"><b>Perfis de pessoas não são resolvidos</b>: a API oficial não permite descobrir o ID de uma pessoa pelo nome de usuário, e esta ferramenta não raspa perfis.</p>
+          </div>
         </section>
+
         <section className="card flush">
-          <table className="tbl">
-            <thead><tr><th>Tipo</th><th>ID</th><th>Observação</th></tr></thead>
-            <tbody>
-              {rows.map((r, i) => (
-                <tr key={i}>
-                  <td>{r.type}</td>
-                  <td className="mono">{r.id ? <span className="link" onClick={() => copy(r.id, toast)}>{r.id}</span> : <span className="muted">—</span>}</td>
-                  <td><small className="muted">{r.note}</small></td>
-                </tr>
-              ))}
-              {!rows.length && <tr><td colSpan={3} className="empty">Cole links à esquerda.</td></tr>}
-            </tbody>
-          </table>
+          <div className="toolbar pad" style={{ paddingTop: 12 }}>
+            <div className="u-stats">
+              <span className="u-stat"><b>{counts.ok}</b> com ID</span>
+              <span className="u-stat"><b>{counts.api}</b> precisam da API</span>
+              <span className="u-stat"><b>{counts.none}</b> sem ID</span>
+            </div>
+            <select className="input sm w-auto" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} aria-label="Filtrar tipo">
+              <option value="">Todos os tipos</option>
+              {typesPresent.map((t) => <option key={t}>{t}</option>)}
+            </select>
+            {pending.length > 0 && (busy
+              ? <button className="btn ghost sm" onClick={() => { stopRef.current = true }}>Parar</button>
+              : <button className="btn sm" onClick={resolveAll}>Resolver pela API ({pending.length})</button>)}
+          </div>
+          <div className="u-table-wrap">
+            <table className="tbl">
+              <thead><tr><th>Tipo</th><th>ID</th><th>Origem</th></tr></thead>
+              <tbody>
+                {shown.map((r, i) => (
+                  <tr key={i} data-type={r.type}>
+                    <td>
+                      {r.label}
+                      {r.needsApi && !r.id && <><br /><span className={`badge ${r.failed ? 'bad' : 'warn'}`}>{r.failed ? 'erro na API' : 'precisa da API'}</span></>}
+                    </td>
+                    <td className="mono">{r.id ? <span className="link" title="Copiar" onClick={() => copy(r.id, toast)}>{r.id}</span> : <span className="muted">—</span>}</td>
+                    <td><span className="u-src" title={r.source}>{r.line}: {r.source}</span>{r.note && <small className={r.failed ? 'u-err' : 'muted'}>{r.note}</small>}</td>
+                  </tr>
+                ))}
+                {!shown.length && <tr><td colSpan={3} className="empty">Cole links à esquerda.</td></tr>}
+              </tbody>
+            </table>
+          </div>
         </section>
       </div>
     </>

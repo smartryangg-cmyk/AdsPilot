@@ -1,10 +1,6 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { createClient, loadSettings, saveSettings } from './api.js'
 import Overview from './pages/Overview.jsx'
-import Campaigns from './pages/Campaigns.jsx'
-import Pixels from './pages/Pixels.jsx'
-import Businesses from './pages/Businesses.jsx'
-import Pages from './pages/Pages.jsx'
 import Publisher from './pages/Publisher.jsx'
 import Library from './pages/Library.jsx'
 import Inbox from './pages/Inbox.jsx'
@@ -22,10 +18,6 @@ export const useApp = () => useContext(Ctx)
 // telas fixas; os recursos (src/resources) entram sozinhos pelo campo `nav`
 const STATIC_NAV = [
   ['Geral', 'overview', 'Visão geral', '◎', 0],
-  ['Anúncios', 'campaigns', 'Campanhas', '▶', 20],
-  ['Anúncios', 'pixels', 'Pixels', '◉', 30],
-  ['Business', 'bms', 'Business Managers', '▦', 10],
-  ['Páginas', 'pages', 'Minhas páginas', '⚑', 10],
   ['Páginas', 'inbox', 'Mensagens', '✉', 30],
   ['Páginas', 'autoreply', 'Resposta automática', '↺', 40],
   ['Conteúdo', 'publisher', 'Publicar em páginas', '✎', 10],
@@ -36,8 +28,7 @@ const STATIC_NAV = [
   ['', 'settings', 'Configurações', '⚙', 20],
 ]
 const STATIC_VIEWS = {
-  overview: Overview, campaigns: Campaigns, pixels: Pixels, bms: Businesses,
-  pages: Pages, inbox: Inbox, autoreply: AutoReply, publisher: Publisher, library: Library,
+  overview: Overview, inbox: Inbox, autoreply: AutoReply, publisher: Publisher, library: Library,
   text: TextTools, uid: UidLookup, settings: Settings, coverage: Coverage,
 }
 // um recurso com o mesmo id de uma tela fixa toma o lugar dela
@@ -50,7 +41,9 @@ const NAV = GROUPS.map((group) => ({
   ].sort((a, b) => a.order - b.order),
 })).filter((g) => g.items.length)
 
-const routeFromHash = () => (location.hash.replace('#/', '').split('?')[0] || 'overview')
+// endereços das telas antigas continuam funcionando
+const OLD_ROUTES = { accounts: 'ads', campaigns: 'camp', bms: 'bm' }
+const routeFromHash = () => { const r = location.hash.replace('#/', '').split('?')[0] || 'overview'; return OLD_ROUTES[r] || r }
 
 export default function App() {
   const [settings, setSettingsState] = useState(loadSettings)

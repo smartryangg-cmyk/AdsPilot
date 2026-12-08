@@ -45,9 +45,9 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 20px 0; }
 nav { flex: 1; padding: 0 8px; }
 .navgroup { margin-bottom: 10px; }
 .navlabel { display: block; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.08em; color: #6c778a; padding: 8px 10px 4px; }
-nav a { display: flex; gap: 10px; align-items: center; color: #c9d1dd; padding: 7px 10px; border-radius: 7px; font-size: 13.5px; }
-nav a:hover { background: var(--side-2); }
-nav a.active { background: var(--brand); color: #fff; }
+.side nav a { display: flex; gap: 10px; align-items: center; color: #c9d1dd; padding: 7px 10px; border-radius: 7px; font-size: 13.5px; }
+.side nav a:hover { background: var(--side-2); }
+.side nav a.active { background: var(--brand); color: #fff; }
 .ico { width: 16px; text-align: center; opacity: 0.85; }
 .side-foot { padding: 14px 16px; }
 .main { padding: 22px 28px 60px; min-width: 0; overflow-x: clip; }

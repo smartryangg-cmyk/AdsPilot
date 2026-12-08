@@ -1,0 +1,78 @@
+/* Estilos das telas de utilitários e conteúdo (Processar texto, Extrair IDs, Biblioteca,
+   Publicar, Resposta automática, Mensagens, Configurações). Só classes com prefixo u-. */
+
+.u-tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+.u-tabs button { border: 1px solid transparent; background: none; color: var(--muted); font: inherit; font-size: 12.5px; font-weight: 600; padding: 4px 10px; border-radius: 7px; cursor: pointer; }
+.u-tabs button:hover { color: var(--ink); background: var(--bg); }
+.u-tabs button.on { color: var(--brand); background: var(--brand-soft); }
+
+.u-seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; flex: none; }
+.u-seg button { border: 0; background: var(--panel); color: var(--muted); font: inherit; font-size: 12.5px; font-weight: 600; padding: 5px 11px; cursor: pointer; }
+.u-seg button + button { border-left: 1px solid var(--line); }
+.u-seg button.on { background: var(--brand); color: var(--brand-ink); }
+
+.u-params { display: flex; flex-direction: column; gap: 8px; padding: 10px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
+.u-params .row { flex-wrap: wrap; }
+.u-check { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; white-space: nowrap; cursor: pointer; }
+.u-hint { color: var(--muted); font-size: 12px; margin: 0; }
+.u-err { color: var(--bad); font-size: 12.5px; margin: 0; }
+.u-ok { color: var(--ok); font-size: 12.5px; margin: 0; }
+.u-count { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.u-nowrap-area { white-space: pre; overflow-x: auto; overflow-wrap: normal; }
+.u-grow { flex: 1; min-width: 0; }
+.u-stack { display: flex; flex-direction: column; gap: 8px; }
+.u-split { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+@media (max-width: 560px) { .u-split { grid-template-columns: 1fr; } }
+
+.u-stats { display: flex; flex-wrap: wrap; gap: 6px; }
+.u-stat { font-size: 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 99px; padding: 1px 9px; color: var(--muted); }
+.u-stat b { color: var(--ink); font-variant-numeric: tabular-nums; }
+
+.u-table-wrap { overflow-x: auto; max-height: 520px; overflow-y: auto; }
+.u-table-wrap .tbl td { font-size: 13px; }
+.u-src { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; color: var(--muted); font-size: 12px; }
+
+.u-tags { display: flex; flex-wrap: wrap; gap: 5px; }
+.u-chip { border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 99px; padding: 2px 10px; font: inherit; font-size: 12px; cursor: pointer; }
+.u-chip.on { background: var(--brand); border-color: var(--brand); color: var(--brand-ink); }
+.u-preview { border-left: 3px solid var(--brand); background: var(--bg); padding: 8px 10px; border-radius: 0 6px 6px 0; white-space: pre-wrap; font-size: 13px; margin: 0; }
+.u-card-text { white-space: pre-wrap; margin: 0; max-height: 9.5em; overflow: hidden; }
+
+.u-progress { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.u-progress li { display: grid; grid-template-columns: 18px 1fr auto; gap: 8px; align-items: start; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.u-progress li:last-child { border-bottom: 0; }
+.u-progress li small { color: var(--muted); display: block; overflow-wrap: anywhere; }
+.u-st { width: 10px; height: 10px; border-radius: 50%; margin-top: 4px; background: var(--line); }
+.u-st.running { background: var(--brand); animation: u-pulse 1s infinite; }
+.u-st.ok { background: var(--ok); }
+.u-st.error { background: var(--bad); }
+.u-st.stopped { background: var(--warn); }
+@keyframes u-pulse { 50% { opacity: 0.35; } }
+.u-bar { height: 6px; background: var(--line); border-radius: 4px; overflow: hidden; }
+.u-bar i { display: block; height: 100%; background: var(--brand); transition: width 0.2s; }
+
+.u-pages { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; max-height: 300px; overflow-y: auto; }
+.u-pages label { display: flex; gap: 8px; align-items: center; padding: 5px 6px; border-radius: 6px; cursor: pointer; }
+.u-pages label:hover { background: var(--bg); }
+
+.u-window { border-radius: 8px; padding: 8px 12px; font-size: 12.5px; margin: 0 16px 8px; }
+.u-window.open { background: var(--ok-soft); color: var(--ok); }
+.u-window.closed { background: var(--warn-soft); color: var(--warn); }
+.u-composer { display: flex; gap: 8px; padding: 10px 16px; align-items: flex-end; }
+.u-composer textarea { resize: none; min-height: 38px; max-height: 140px; }
+.u-inbox-tabs { display: flex; gap: 4px; padding: 8px 10px 0; }
+
+.u-perm { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; font-size: 13px; align-items: center; }
+.u-modules { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr)); gap: 8px; }
+.u-module { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; }
+.u-module strong { font-size: 13px; }
+.u-swatches { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.u-swatch { width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--panel); box-shadow: 0 0 0 1px var(--line); cursor: pointer; padding: 0; }
+.u-swatch.on { box-shadow: 0 0 0 2px var(--ink); }
+.u-section-title { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.u-settings { display: flex; flex-direction: column; gap: 16px; max-width: 760px; }
+.u-danger-zone { border-color: color-mix(in srgb, var(--bad) 40%, var(--line)); }
+.btn.u-danger { background: var(--bad); border-color: var(--bad); color: #fff; }
+.u-history { max-height: 220px; overflow-y: auto; }
+.u-modal-wide { max-width: 640px !important; }
+.u-table-wrap td small { display: block; max-width: 300px; overflow-wrap: anywhere; }

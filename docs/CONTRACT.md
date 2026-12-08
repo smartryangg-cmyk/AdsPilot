@@ -122,6 +122,15 @@ expect(r.state('act_1001').status).toBe('FINISHED'); expect(db.get('act_1001').n
 ```
 Cubra: `load` devolve linhas com todas as colunas calculáveis (`value` de cada coluna não lança), cada utilitário no caminho feliz **e** em um caminho de erro, e o efeito no banco.
 
+### Testes de tela (opcionais, mas desejados)
+`tests/e2e/<módulo>.steps.mjs` (puppeteer, servidor de desenvolvimento em `http://localhost:5179/`, já ligado; não suba outro):
+```js
+export default async function ({ page, step, go, expect, clickText, type, sleep, gridRows, selCount, toastText, waitRun }) {
+  await step('BM: grade carrega', async () => { await go('bm'); await expect('Agência Norte'); if ((await gridRows()) !== 3) throw new Error('linhas') })
+}
+```
+Rode só os seus: `E2E_ONLY=<módulo> node tests/e2e.mjs`. Veja exemplos de uso da grade/painel nos passos "Contas: …" de `tests/e2e.mjs` (não edite esse arquivo). Como outros agentes escrevem ao mesmo tempo, o app pode quebrar por um arquivo alheio pela metade: se o erro apontar para arquivo que não é seu, espere um minuto e tente de novo; nunca conserte arquivo alheio. Captura de tela: `node tests/tools/shot.mjs <rota> /tmp/shots/<nome>.png [largura] [altura] [light|dark]` e abra a imagem com Read.
+
 ## Grade (`src/core/DataGrid.jsx`) — props
 ```jsx
 <DataGrid storageKey="ads" columns rows rowId
