@@ -32,7 +32,7 @@ export default function AutoReply() {
       const posts = await api.pagePosts(page)
       const all = (await Promise.all(posts.slice(0, 10).map((p) => api.postComments(page, p.id).then((cs) => cs.map((c) => ({ ...c, _post: p }))).catch(() => [])))).flat()
       const items = all
-        .filter((c) => c.from?.id !== page.id && !done.includes(c.id))
+        .filter((c) => c.from?.id !== page.id && !done.includes(c.id) && !c.comment_count)
         .map((c) => ({ ...c, _rule: match(rules, c.message || '') }))
         .filter((c) => c._rule)
       setScan(items)

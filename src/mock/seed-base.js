@@ -45,15 +45,13 @@ export const ads = [
 const ago = (h) => new Date(Date.now() - h * 3600e3).toISOString()
 
 export const pixels = [
-  { id: 'px_1', account_id: 'act_1001', name: 'Pixel Loja Aurora', last_fired_time: ago(0.2), is_unavailable: false, creation_time: '2024-03-02T10:00:00+0000', owner_business: { name: 'Aurora Comércio' } },
-  { id: 'px_2', account_id: 'act_1002', name: 'Pixel Loja Aurora', last_fired_time: ago(0.2), is_unavailable: false, creation_time: '2024-03-02T10:00:00+0000', owner_business: { name: 'Aurora Comércio' } },
+  { id: 'px_1', account_id: 'act_1001', shared_accounts: ['act_1001', 'act_1002'], name: 'Pixel Loja Aurora', last_fired_time: ago(0.2), is_unavailable: false, creation_time: '2024-03-02T10:00:00+0000', owner_business: { name: 'Aurora Comércio' } },
   { id: 'px_3', account_id: 'act_1003', name: 'Pixel Clínica Vita', last_fired_time: ago(52), is_unavailable: false, creation_time: '2025-01-15T10:00:00+0000', owner_business: { name: 'Vita Saúde' } },
   { id: 'px_4', account_id: 'act_1005', name: 'Pixel Prisma', last_fired_time: ago(1.5), is_unavailable: false, creation_time: '2023-08-20T10:00:00+0000', owner_business: { name: 'Prisma Educação' } },
 ]
 
 export const pixelStats = {
   px_1: [{ value: 'PageView', count: 48210 }, { value: 'ViewContent', count: 20114 }, { value: 'AddToCart', count: 3120 }, { value: 'InitiateCheckout', count: 1402 }, { value: 'Purchase', count: 412 }],
-  px_2: [{ value: 'PageView', count: 48210 }, { value: 'Purchase', count: 412 }],
   px_3: [{ value: 'PageView', count: 2210 }, { value: 'Lead', count: 0 }],
   px_4: [{ value: 'PageView', count: 18320 }, { value: 'InitiateCheckout', count: 610 }, { value: 'Purchase', count: 97 }],
 }
