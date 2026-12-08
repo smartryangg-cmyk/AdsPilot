@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react'
+import { saveFile } from '../core/saveFile.js'
 
 export function useAsync(fn, deps = []) {
   const [state, setState] = useState({ loading: true, data: null, error: null })
@@ -87,10 +88,7 @@ export function downloadCSV(filename, rows) {
   const cols = Object.keys(rows[0])
   const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`
   const csv = [cols.join(';'), ...rows.map((r) => cols.map((c) => esc(r[c])).join(';'))].join('\n')
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }))
-  a.download = filename
-  a.click()
+  saveFile(filename, '\ufeff' + csv, 'text/csv;charset=utf-8')
 }
 
 export function copy(text, toast) {

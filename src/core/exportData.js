@@ -1,3 +1,4 @@
+import { saveFile } from './saveFile.js'
 // Exportação da grade: CSV e .xlsx de verdade, sem dependência (zip sem compressão).
 
 // valor de célula como texto, para busca, cópia e exportação
@@ -107,15 +108,7 @@ export function toXLSX(columns, rows, sheetName = 'Dados') {
   ])
 }
 
-export function download(filename, data, mime) {
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(new Blob([data], { type: mime }))
-  a.download = filename
-  document.body.appendChild(a)
-  a.click()
-  a.remove()
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000)
-}
+export const download = (filename, data, mime) => saveFile(filename, data, mime)
 
 export function exportRows(name, format, columns, rows) {
   const stamp = new Date().toLocaleDateString('sv')
