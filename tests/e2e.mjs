@@ -1,6 +1,6 @@
 import puppeteer from 'puppeteer-core'
 
-const BASE = 'http://localhost:5179/'
+const BASE = process.env.E2E_BASE || 'http://localhost:5179/'
 const browser = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'], headless: 'new' })
 const page = await browser.newPage()
 await page.setViewport({ width: 1400, height: 900 })
@@ -36,24 +36,81 @@ await page.goto(BASE); await sleep(500)
 await page.evaluate(() => localStorage.clear())
 
 await step('Visão geral', async () => { await go('overview'); await expect('R$ 4.598,90'); await expect('Clínica Vita'); await expect('Campanhas que mais gastam') })
-await step('Visão geral → Ver alerta leva a Contas', async () => { await clickText('button', 'Ver'); const h = await page.evaluate(() => location.hash); if (h !== '#/accounts') throw new Error(h) })
+await step('Visão geral → Ver alerta leva a Contas', async () => { await clickText('button', 'Ver'); const h = await page.evaluate(() => location.hash); if (h !== '#/ads') throw new Error(h) })
 
-await step('Contas: lista e filtro', async () => {
-  await go('accounts'); await expect('Prisma — Perpétuo')
-  await page.select('.toolbar select', 'problem'); await sleep(300)
-  const t = await text(); if (t.includes('Loja Aurora — Principal')) throw new Error('filtro não filtrou')
-  await page.select('.toolbar select', 'all'); await type('.toolbar input', 'vita'); await sleep(300)
-  const rows = await page.$$eval('tbody tr', (r) => r.length); if (rows !== 1) throw new Error('busca: ' + rows)
+const gridRows = () => page.$$eval('.g-table tbody tr', (r) => r.length)
+const selCount = () => page.$eval('[data-testid=sel-count]', (e) => e.innerText)
+const toastText = () => page.evaluate(() => document.querySelector('.toasts').innerText)
+async function waitRun() { for (let i = 0; i < 80; i++) { if (!(await page.$('.m-stop'))) return; await sleep(250) } throw new Error('execução não terminou') }
+
+await step('Contas: grade, filtro geral, busca e limpar filtros', async () => {
+  await go('ads'); await expect('Prisma — Perpétuo')
+  if ((await gridRows()) !== 5) throw new Error('linhas: ' + (await gridRows()))
+  await page.select('.g-toolbar select', 'problema'); await sleep(200)
+  if ((await gridRows()) !== 2) throw new Error('filtro: ' + (await gridRows()))
+  await clickText('button', 'Limpar filtros'); await sleep(200)
+  await type('.g-search', 'vita'); await sleep(200)
+  if ((await gridRows()) !== 1) throw new Error('busca: ' + (await gridRows()))
 })
-await step('Contas: seleção + copiar IDs + CSV', async () => {
-  await go('accounts'); await page.click('thead input[type=checkbox]'); await sleep(200); await expect('5 selecionada')
-  await clickText('button', 'Copiar IDs'); await clickText('button', 'Exportar CSV')
+await step('Contas: seleção some quando o filtro esconde a linha', async () => {
+  await go('ads'); await page.click('.g-table thead input[type=checkbox]'); await sleep(150)
+  if ((await selCount()) !== '5') throw new Error('selecionadas: ' + (await selCount()))
+  await page.select('.g-toolbar select', 'ok'); await sleep(200)
+  if ((await selCount()) !== '3') throw new Error('após filtro: ' + (await selCount()))
+  await clickText('button', 'Limpar filtros'); await sleep(200)
+  if ((await selCount()) !== '3') throw new Error('após limpar: ' + (await selCount()))
 })
-await step('Contas → botão Campanhas abre a conta certa', async () => {
-  await go('accounts')
-  await page.evaluate(() => [...document.querySelectorAll('tbody tr')][4].querySelector('button').click()); await sleep(1000)
-  await expect('Perpétuo — Vídeo depoimento')
+await step('Contas: ordenar por coluna e ocultar coluna', async () => {
+  await go('ads')
+  await clickText('.g-th', 'CONTA'); await sleep(150)
+  let first = await page.$eval('.g-table tbody tr td:nth-child(3)', (e) => e.innerText); if (!first.startsWith('Clínica')) throw new Error('asc: ' + first)
+  await clickText('.g-th', 'CONTA'); await sleep(150)
+  first = await page.$eval('.g-table tbody tr td:nth-child(3)', (e) => e.innerText); if (!first.startsWith('Prisma')) throw new Error('desc: ' + first)
+  await clickText('button', 'Colunas'); await page.evaluate(() => [...document.querySelectorAll('.g-colslist label')].find((l) => l.innerText.trim().startsWith('Nota')).click()); await clickText('.g-colsdialog button', 'Concluir')
+  const heads = await page.$$eval('.g-th', (h) => h.map((x) => x.innerText)); if (heads.includes('NOTA')) throw new Error('coluna não ocultou')
+  await clickText('button', 'Colunas'); await clickText('.g-colsdialog button', 'Restaurar padrão'); await clickText('.g-colsdialog button', 'Concluir')
 })
+await step('Contas: rodar "Renomear contas" em 2 linhas e ver o progresso', async () => {
+  await go('ads')
+  const boxes = await page.$$('.g-table tbody input[type=checkbox]'); await boxes[0].click(); await boxes[1].click()
+  await page.click('[data-util=renomear] .switch'); await sleep(200)
+  await page.type('[data-util=renomear] textarea', 'Cliente Um\nCliente Dois')
+  await clickText('button', 'Iniciar'); await waitRun(); await sleep(300)
+  await expect('Renomeada para “Cliente Um”'); await expect('Cliente Dois')
+  const t = await toastText(); if (!t.includes('Renomear contas: CONCLUÍDO 2')) throw new Error('resumo: ' + t)
+  await clickText('.g-prog button', 'log'); await expect('Log da linha act_1001'); await page.keyboard.press('Escape')
+  await page.click('[data-util=renomear] .switch')
+})
+await step('Contas: iniciar sem seleção ou sem utilitário avisa', async () => {
+  await go('ads'); await clickText('button', 'Iniciar'); await sleep(200)
+  let t = await toastText(); if (!t.includes('Marque ao menos uma linha')) throw new Error(t)
+  await page.click('.g-table tbody input[type=checkbox]'); await clickText('button', 'Iniciar'); await sleep(200)
+  t = await toastText(); if (!t.includes('Ligue ao menos um utilitário')) throw new Error(t)
+})
+await step('Contas: utilitário perigoso pede confirmação; erro aparece por linha e "Selecionar falhas" funciona', async () => {
+  await go('ads'); await page.click('.g-table thead input[type=checkbox]')
+  await page.click('[data-util=limite] .switch'); await sleep(200)
+  await page.type('[data-util=limite] input.input', '2500,00')
+  await clickText('button', 'Iniciar'); await waitRun(); await sleep(300)
+  await expect('Limite: R$ 2.500,00'); await expect('Conta desativada')
+  await clickText('button', 'Selecionar falhas'); await sleep(200)
+  if ((await selCount()) !== '1') throw new Error('falhas: ' + (await selCount()))
+  await page.click('[data-util=limite] .switch'); await sleep(250); await page.click('[data-util=remover-pessoas] .switch'); await sleep(250)
+  await clickText('button', 'Iniciar'); await expect('Confirmar execução'); await expect('difícil de desfazer')
+  await clickText('.modal button', 'Cancelar')
+  await page.click('[data-util=remover-pessoas] .switch')
+})
+await step('Contas: menu de contexto copia IDs e intervalo vira seleção', async () => {
+  await go('ads')
+  const cells = await page.$$('.g-table tbody tr td:nth-child(4)')
+  const a = await cells[0].boundingBox(); const b = await cells[2].boundingBox()
+  await page.mouse.move(a.x + 5, a.y + 5); await page.mouse.down(); await page.mouse.move(b.x + 8, b.y + 8, { steps: 4 }); await page.mouse.up(); await sleep(150)
+  await expect('Intervalo 3')
+  await page.mouse.click(b.x + 8, b.y + 8, { button: 'right' }); await sleep(150)
+  await clickText('.g-menu button', 'Selecionar intervalo destacado'); await sleep(150)
+  if ((await selCount()) !== '3') throw new Error('seleção: ' + (await selCount()))
+})
+await step('Cobertura lista o que existe e o que ficou de fora', async () => { await go('coverage'); await expect('Contas de anúncio'); await expect('que não fazemos') })
 
 await step('Campanhas: lista, troca de período e conta', async () => {
   await page.evaluate(() => sessionStorage.clear()); await go('campaigns'); await expect('Coleção Verão'); await expect('Total')

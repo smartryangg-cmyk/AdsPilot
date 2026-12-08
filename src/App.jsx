@@ -1,7 +1,6 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react'
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { createClient, loadSettings, saveSettings } from './api.js'
 import Overview from './pages/Overview.jsx'
-import Accounts from './pages/Accounts.jsx'
 import Campaigns from './pages/Campaigns.jsx'
 import Pixels from './pages/Pixels.jsx'
 import Businesses from './pages/Businesses.jsx'
@@ -13,25 +12,43 @@ import AutoReply from './pages/AutoReply.jsx'
 import TextTools from './pages/TextTools.jsx'
 import UidLookup from './pages/UidLookup.jsx'
 import Settings from './pages/Settings.jsx'
+import Coverage from './pages/Coverage.jsx'
+import ManagerScreen from './core/ManagerScreen.jsx'
+import { resources, resourceById, tabsOf } from './resources/index.js'
 
 const Ctx = createContext(null)
 export const useApp = () => useContext(Ctx)
 
-const NAV = [
-  { group: 'Geral', items: [['overview', 'Visão geral', '◎']] },
-  { group: 'Anúncios', items: [['accounts', 'Contas de anúncio', '▤'], ['campaigns', 'Campanhas', '▶'], ['pixels', 'Pixels', '◉']] },
-  { group: 'Business', items: [['bms', 'Business Managers', '▦']] },
-  { group: 'Páginas', items: [['pages', 'Minhas páginas', '⚑'], ['inbox', 'Mensagens', '✉'], ['autoreply', 'Resposta automática', '↺']] },
-  { group: 'Conteúdo', items: [['publisher', 'Publicar em páginas', '✎'], ['library', 'Biblioteca', '❏']] },
-  { group: 'Utilitários', items: [['text', 'Processar texto', '¶'], ['uid', 'Extrair IDs', '#']] },
-  { group: '', items: [['settings', 'Configurações', '⚙']] },
+// telas fixas; os recursos (src/resources) entram sozinhos pelo campo `nav`
+const STATIC_NAV = [
+  ['Geral', 'overview', 'Visão geral', '◎', 0],
+  ['Anúncios', 'campaigns', 'Campanhas', '▶', 20],
+  ['Anúncios', 'pixels', 'Pixels', '◉', 30],
+  ['Business', 'bms', 'Business Managers', '▦', 10],
+  ['Páginas', 'pages', 'Minhas páginas', '⚑', 10],
+  ['Páginas', 'inbox', 'Mensagens', '✉', 30],
+  ['Páginas', 'autoreply', 'Resposta automática', '↺', 40],
+  ['Conteúdo', 'publisher', 'Publicar em páginas', '✎', 10],
+  ['Conteúdo', 'library', 'Biblioteca', '❏', 30],
+  ['Utilitários', 'text', 'Processar texto', '¶', 10],
+  ['Utilitários', 'uid', 'Extrair IDs', '#', 20],
+  ['', 'coverage', 'Cobertura', '☑', 10],
+  ['', 'settings', 'Configurações', '⚙', 20],
 ]
-
-const VIEWS = {
-  overview: Overview, accounts: Accounts, campaigns: Campaigns, pixels: Pixels, bms: Businesses,
+const STATIC_VIEWS = {
+  overview: Overview, campaigns: Campaigns, pixels: Pixels, bms: Businesses,
   pages: Pages, inbox: Inbox, autoreply: AutoReply, publisher: Publisher, library: Library,
-  text: TextTools, uid: UidLookup, settings: Settings,
+  text: TextTools, uid: UidLookup, settings: Settings, coverage: Coverage,
 }
+// um recurso com o mesmo id de uma tela fixa toma o lugar dela
+const GROUPS = ['Geral', 'Anúncios', 'Business', 'Páginas', 'Conteúdo', 'Utilitários', '']
+const NAV = GROUPS.map((group) => ({
+  group,
+  items: [
+    ...STATIC_NAV.filter((n) => n[0] === group && !resources.some((r) => r.nav && (r.id === n[1] || r.replaces === n[1]))).map(([, id, label, icon, order]) => ({ id, label, icon, order })),
+    ...resources.filter((r) => r.nav && (r.nav.group || '') === group).map((r) => ({ id: r.id, label: r.nav.label, icon: r.nav.icon, order: r.nav.order ?? 50 })),
+  ].sort((a, b) => a.order - b.order),
+})).filter((g) => g.items.length)
 
 const routeFromHash = () => (location.hash.replace('#/', '').split('?')[0] || 'overview')
 
@@ -41,8 +58,18 @@ export default function App() {
   const [toasts, setToasts] = useState([])
   const [menuOpen, setMenuOpen] = useState(false)
 
+  const navGuard = useRef(null) // uma tela com execução ativa pode segurar a troca de rota
+  const routeRef = useRef(route)
+  routeRef.current = route
   useEffect(() => {
-    const on = () => { setRoute(routeFromHash()); setMenuOpen(false) }
+    const on = () => {
+      const to = routeFromHash()
+      if (to !== routeRef.current && navGuard.current && navGuard.current(to) === false) {
+        history.replaceState(null, '', `#/${routeRef.current}`)
+        return
+      }
+      setRoute(to); setMenuOpen(false)
+    }
     addEventListener('hashchange', on)
     return () => removeEventListener('hashchange', on)
   }, [])
@@ -56,11 +83,14 @@ export default function App() {
   }
   const go = (r) => { location.hash = `#/${r}` }
 
-  const View = VIEWS[route] || Overview
+  const resource = resourceById[route]
+  const View = STATIC_VIEWS[route] || Overview
+  const tabs = resource ? tabsOf(resource) : []
+  const navActive = resource?.nav ? route : tabs.find((t) => t.nav)?.id || route
   const needsToken = !settings.demo && !settings.token
 
   return (
-    <Ctx.Provider value={{ api, settings, setSettings, toast, go }}>
+    <Ctx.Provider value={{ api, settings, setSettings, toast, go, navGuard }}>
       <div className={`shell ${menuOpen ? 'menu-open' : ''}`}>
         <aside className="side">
           <div className="brand">
@@ -74,8 +104,8 @@ export default function App() {
             {NAV.map((g, i) => (
               <div key={i} className="navgroup">
                 {g.group && <span className="navlabel">{g.group}</span>}
-                {g.items.map(([id, label, icon]) => (
-                  <a key={id} href={`#/${id}`} className={route === id ? 'active' : ''}>
+                {g.items.map(({ id, label, icon }) => (
+                  <a key={id} href={`#/${id}`} className={navActive === id ? 'active' : ''} aria-current={navActive === id ? 'page' : undefined}>
                     <span className="ico">{icon}</span>{label}
                   </a>
                 ))}
@@ -95,6 +125,9 @@ export default function App() {
           )}
           {needsToken && route !== 'settings' ? (
             <div className="alert bad">Falta o token de acesso. Abra <a href="#/settings">Configurações</a>.</div>
+          ) : resource ? (
+            <ManagerScreen key={route + (settings.demo ? 'd' : 'l')} resource={resource}
+              tabs={tabs.length > 1 && <nav className="m-tabs">{tabs.map((t) => <a key={t.id} href={`#/${t.id}`} className={t.id === route ? 'active' : ''}>{t.tabLabel || t.title}</a>)}</nav>} />
           ) : (
             <View key={route + (settings.demo ? 'd' : 'l')} />
           )}

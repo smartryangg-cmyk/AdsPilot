@@ -49,7 +49,7 @@ export default function Overview() {
                         <li key={a.id}>
                           <span className={`dot ${tone}`} />
                           <div><strong>{a.name}</strong><small>{label}{DISABLE_REASON[a.disable_reason] ? ` · ${DISABLE_REASON[a.disable_reason]}` : ''} · saldo {money(a.balance, a.currency)}</small></div>
-                          <button className="btn ghost sm" onClick={() => go('accounts')}>Ver</button>
+                          <button className="btn ghost sm" onClick={() => go('ads')}>Ver</button>
                         </li>
                       )
                     })}
