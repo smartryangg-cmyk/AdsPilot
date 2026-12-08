@@ -40,7 +40,8 @@ export default function TextTools() {
     return { lines: input ? ls.length : 0, unique: new Set(ls.filter(Boolean)).size, chars: input.length }
   }, [input])
 
-  const apply = (fn) => setOutput(fn(input))
+  // as operações encadeiam: aplicam sobre o resultado, se já houver um
+  const apply = (fn) => setOutput(fn(output || input))
   const parts = useMemo(() => {
     const ls = lines(output || input).filter((l) => l.trim())
     const n = Math.max(1, Number(split) || 1)
@@ -92,7 +93,7 @@ export default function TextTools() {
           <div className="card-head">
             <h3>Resultado</h3>
             <div className="row gap">
-              <button className="btn ghost sm" onClick={() => { setInput(output); setOutput('') }} disabled={!output}>Usar como entrada</button>
+              <button className="btn ghost sm" onClick={() => setOutput('')} disabled={!output}>Recomeçar da entrada</button>
               <button className="btn sm" onClick={() => copy(output, toast)} disabled={!output}>Copiar</button>
             </div>
           </div>
